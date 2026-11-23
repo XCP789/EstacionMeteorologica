@@ -1,0 +1,690 @@
+﻿<Window x:Class="EstacionMeteorologica.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Meteo Station | Dashboard"
+        Width="1440" Height="900"
+        MinWidth="1000" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="#07152E"
+        Foreground="#F3F7FF">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush" Color="#0C2142"/>
+        <SolidColorBrush x:Key="PanelLight" Color="#10294E"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#8DAACB"/>
+        <SolidColorBrush x:Key="CyanBrush" Color="#36E0F5"/>
+        <SolidColorBrush x:Key="BlueBrush" Color="#73B8FF"/>
+        <SolidColorBrush x:Key="PurpleBrush" Color="#A78BFA"/>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background"
+                    Value="{StaticResource PanelBrush}"/>
+            <Setter Property="BorderBrush" Value="#263E61"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="Margin" Value="5"/>
+        </Style>
+
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#E3EEFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="MutedText" TargetType="TextBlock">
+            <Setter Property="Foreground"
+                    Value="{StaticResource MutedBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+
+        <Style x:Key="ActionButton" TargetType="Button">
+            <Setter Property="Background" Value="#15365D"/>
+            <Setter Property="Foreground" Value="#DDF5FF"/>
+            <Setter Property="BorderBrush" Value="#31577C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="3"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="42"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="48"/>
+        </Grid.RowDefinitions>
+
+        <!-- barra de arriba -->
+        <Grid Grid.Row="0" Margin="8,0,8,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal"
+                        VerticalAlignment="Center">
+
+                <Ellipse x:Name="ConnectionDot"
+         Width="8" Height="8"
+         Fill="#36E0F5"
+         Margin="0,0,10,0"/>
+
+                <TextBlock x:Name="ConnectionStatus"
+                           Text="MODO DEMO"
+                           FontSize="11"
+                           FontWeight="Bold"
+                           Foreground="#DDF5FF"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <TextBlock Grid.Column="1"
+                       Text="METEO STATION  /  MONITOREO AMBIENTAL"
+                       Foreground="#8DAACB"
+                       FontSize="10"
+                       VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- cuerpo -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.03*"/>
+                <ColumnDefinition Width="1.03*"/>
+                <ColumnDefinition Width="1.03*"/>
+                <ColumnDefinition Width="1.03*"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid.RowDefinitions>
+                <RowDefinition Height="1*"/>
+                <RowDefinition Height="1.05*"/>
+            </Grid.RowDefinitions>
+
+            <!-- priemra columna para el reloj -->
+            <Border Grid.Column="0" Grid.Row="0"
+                    Style="{StaticResource Card}">
+
+                <Grid Grid.Row="1" Margin="18">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="ClockValue"
+                       Text="19:14"
+                       FontSize="38"
+                       FontWeight="Light"
+                       Foreground="White" Height="55" Width="228"/>
+
+                            <TextBlock x:Name="DateValue"
+                       Text="Jueves, 15 octubre"
+                       Foreground="#72B8D8"
+                       FontSize="12"
+                       Margin="0,12,0,0"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="WeatherIcon"
+                   Grid.Column="1"
+                   Text="🌤️"
+                   FontSize="48"
+                   VerticalAlignment="Center"
+                   Margin="8,0,0,0"/>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                        <TextBlock x:Name="TodayCondition"
+                   Text="Condiciones actuales"
+                   Foreground="#9AB6D9"
+                   FontSize="11"/>
+
+                        <TextBlock x:Name="TodayConnection"
+           Text="Esperando datos de la estación"
+           Foreground="#36E0F5"
+           FontSize="10"
+           Margin="0,6,0,0"
+           TextWrapping="Wrap"/>
+
+                        <TextBlock x:Name="SystemMessage"
+           Text="Datos simulados"
+           Foreground="#9AB6D9"
+           FontSize="10"
+           Margin="0,4,0,0"
+           TextWrapping="Wrap"/>
+
+                        <TextBlock x:Name="LastUpdate"
+           Text="Esperando lecturas"
+           Foreground="#8DAACB"
+           FontSize="10"
+           Margin="0,4,0,0"/>
+
+
+                    </StackPanel>
+                </Grid>
+
+            </Border>
+
+            <!-- primera columna para el historial -->
+            <Border Grid.Column="0" Grid.Row="1"
+                    Style="{StaticResource Card}">
+                <Grid Margin="15">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="HISTORIAL"
+                               Style="{StaticResource CardTitle}"
+                               FontSize="13"/>
+
+                    <TextBlock Grid.Row="1"
+                               Text="Temperatura de las últimas lecturas"
+                               Style="{StaticResource MutedText}"
+                               Margin="0,8,0,0"
+                               TextWrapping="Wrap"/>
+
+                    <Canvas x:Name="TemperatureChart"
+                            Grid.Row="2"
+                            ClipToBounds="True"
+                            Margin="0,14,0,8"
+                            SizeChanged="TemperatureChart_SizeChanged"/>
+
+                    <TextBlock Grid.Row="3"
+                               Text="TEMPERATURA  ·  °C"
+                               Foreground="#36E0F5"
+                               FontSize="10"/>
+                </Grid>
+            </Border>
+
+            <!-- segunda columna para el viento  -->
+            <Border Grid.Column="1" Grid.Row="0"
+                    Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="38"/>
+                    </Grid.RowDefinitions>
+
+                    <Border BorderBrush="#263E61"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="15,0"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="✥"
+                                       FontSize="17"
+                                       Foreground="#B6CFFF"
+                                       Margin="0,0,10,0"/>
+                            <TextBlock Text="VIENTO"
+                                       Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Row="1"
+                          Width="190" Height="190"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center">
+                        <Ellipse Stroke="#345781"
+                                 StrokeThickness="5"
+                                 Margin="5"/>
+                        <Ellipse Stroke="#72B8FF"
+                                 StrokeThickness="2"
+                                 Margin="19"/>
+                        <Ellipse Stroke="#36E0F5"
+                                 StrokeThickness="1"
+                                 StrokeDashArray="1,3"
+                                 Margin="0"/>
+
+                        <TextBlock Text="N"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Top"
+                                   Margin="0,3,0,0"
+                                   FontWeight="Bold"
+                                   Foreground="#DCEAFF"/>
+
+                        <TextBlock Text="S"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Bottom"
+                                   Margin="0,0,0,3"
+                                   Foreground="#A6C5E8"/>
+
+                        <TextBlock Text="W"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   Margin="5,0,0,0"
+                                   Foreground="#A6C5E8"/>
+
+                        <TextBlock Text="E"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,5,0"
+                                   Foreground="#A6C5E8"/>
+
+                        <StackPanel VerticalAlignment="Center"
+                                    HorizontalAlignment="Center">
+                            <TextBlock x:Name="WindValue"
+                                       Text="12.0 km/h"
+                                       FontSize="26"
+                                       FontWeight="Light"
+                                       Foreground="White"
+                                       TextAlignment="Center"/>
+                            <TextBlock Text="VELOCIDAD"
+                                       FontSize="9"
+                                       Foreground="#8DAACB"
+                                       TextAlignment="Center"
+                                       Margin="0,5,0,0"/>
+                        </StackPanel>
+
+                        <TextBlock Text="➤"
+                                   Foreground="#FFC857"
+                                   FontSize="27"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Top"
+                                   Margin="-2,109,0,0"
+                                   RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform>
+                                <RotateTransform Angle="-35"/>
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Grid>
+
+                    <TextBlock Grid.Row="2"
+                               Text="Lectura del anemómetro"
+                               Foreground="#8DAACB"
+                               FontSize="10"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <!-- segunda columna para la humedad  -->
+            <Border Grid.Column="1" Grid.Row="1"
+                    Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="30"/>
+                    </Grid.RowDefinitions>
+
+                    <Border BorderBrush="#263E61"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="15,0"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="♧"
+                                       Foreground="#36E0F5"
+                                       FontSize="17"
+                                       Margin="0,0,10,0"/>
+                            <TextBlock Text="HUMEDAD"
+                                       Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Row="1"
+                          Width="175" Height="175"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center">
+                        <Ellipse Stroke="#8B78D5"
+                                 StrokeThickness="6"
+                                 Opacity="0.85"
+                                 Margin="5"/>
+
+                        <Ellipse Stroke="#1A3659"
+                                 StrokeThickness="10"
+                                 Margin="20"/>
+
+                        <Ellipse Stroke="#36E0F5"
+                                 StrokeThickness="6"
+                                 StrokeDashArray="65,100"
+                                 StrokeStartLineCap="Round"
+                                 StrokeEndLineCap="Round"
+                                 Margin="20"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.RenderTransform>
+                                <RotateTransform Angle="-90"/>
+                            </Ellipse.RenderTransform>
+                        </Ellipse>
+
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                            <TextBlock x:Name="HumidityValue"
+                                       Text="62 %"
+                                       FontSize="28"
+                                       FontWeight="SemiBold"
+                                       Foreground="White"
+                                       TextAlignment="Center"/>
+                            <TextBlock Text="HUMEDAD RELATIVA"
+                                       FontSize="8"
+                                       Foreground="#8DAACB"
+                                       TextAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Grid.Row="2"
+                               Text="Medición ambiental"
+                               Foreground="#8DAACB"
+                               FontSize="10"
+                               HorizontalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <!-- terceara columna para el sol -->
+            <Border Grid.Column="2"
+                    Grid.Row="0" Grid.RowSpan="2"
+                    Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Border BorderBrush="#263E61"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="15,0"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="☼"
+                                       FontSize="20"
+                                       Foreground="#FFD166"
+                                       Margin="0,0,10,0"/>
+                            <TextBlock Text="RADIACIÓN SOLAR"
+                                       Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Row="1"
+                                VerticalAlignment="Center"
+                                Margin="18,10">
+                        <TextBlock Text="Intensidad solar"
+                                   Foreground="#8DAACB"
+                                   FontSize="12"/>
+
+                        <TextBlock x:Name="SolarValue"
+                                   Text="450 W/m²"
+                                   FontSize="30"
+                                   FontWeight="Light"
+                                   Foreground="White"
+                                   Margin="0,8,0,5"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Text="RADIACIÓN INCIDENTE"
+                                   FontSize="9"
+                                   Foreground="#FFD166"
+                                   Margin="0,0,0,18"/>
+
+                        <!-- escala -->
+                        <Grid Height="190">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+
+
+                            <StackPanel VerticalAlignment="Center"
+            HorizontalAlignment="Center">
+                                <Border x:Name="SolarBar1" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar2" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar3" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar4" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar5" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar6" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                                <Border x:Name="SolarBar7" Height="12"
+            Width="10" Background="#334B6B"
+            CornerRadius="3" Margin="0,2"/>
+                            </StackPanel>
+
+
+                            <StackPanel Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Margin="12,0,0,0" Height="70">
+                                <TextBlock Text="BAJA  ─────────"
+                                           Foreground="#8DAACB"
+                                           FontSize="10"/>
+                                <TextBlock Text="MEDIA ─────────"
+                                           Foreground="#8DAACB"
+                                           FontSize="10"
+                                           Margin="0,15,0,15"/>
+                                <TextBlock Text="ALTA  ─────────"
+                                           Foreground="#8DAACB"
+                                           FontSize="10"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Background="#142F53"
+                                CornerRadius="12"
+                                Padding="13"
+                                Margin="0,20,0,0">
+                            <StackPanel>
+                                <TextBlock Text="UNIDAD DE MEDICIÓN"
+                                           Foreground="#8DAACB"
+                                           FontSize="9"/>
+                                <TextBlock Text="W/m²"
+                                           Foreground="#FFD166"
+                                           FontSize="22"
+                                           FontWeight="SemiBold"
+                                           Margin="0,5,0,0"/>
+                                <TextBlock Text="Potencia solar por superficie"
+                                           Foreground="#A8C2E2"
+                                           FontSize="10"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Grid.Row="2"
+                            Background="#11294A"
+                            Padding="12">
+                        <TextBlock Text="LECTURA DEL SENSOR SOLAR"
+                                   FontSize="9"
+                                   Foreground="#A8C2E2"
+                                   TextAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- cuarta columa para la temperatura -->
+            <Border Grid.Column="3" Grid.Row="0"
+                    Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="42"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border BorderBrush="#263E61"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="15,0"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="♨"
+                                       Foreground="#FFD166"
+                                       FontSize="17"
+                                       Margin="0,0,10,0"/>
+                            <TextBlock Text="TEMPERATURA"
+                                       Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Row="1"
+                                VerticalAlignment="Center"
+                                Margin="18">
+                        <TextBlock x:Name="TemperatureValue"
+                                   Text="24.8 °C"
+                                   FontSize="48"
+                                   FontWeight="Light"
+                                   Foreground="White"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,10,0,20"/>
+
+                        <Separator Background="#263E61"/>
+
+                        <Separator Background="#263E61" Margin="0,12,0,12"/>
+
+                        <TextBlock Text="SENSACIÓN TÉRMICA"
+           Foreground="#8DAACB"
+           FontSize="10"/>
+
+                        <TextBlock x:Name="FeelsLikeValue"
+           Text="-- °C"
+           Foreground="#36E0F5"
+           FontSize="23"
+           FontWeight="SemiBold"
+           Margin="0,5,0,0"/>
+
+                        <TextBlock x:Name="FeelsLikeDescription"
+           Text="Calculando condiciones..."
+           Foreground="#9AB6D9"
+           FontSize="10"
+           TextWrapping="Wrap"
+           Margin="0,4,0,0"/>
+
+
+                        <Grid Margin="0,16,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel>
+                                <TextBlock Text="PRESIÓN"
+                                           Foreground="#8DAACB"
+                                           FontSize="10"/>
+                                <TextBlock x:Name="PressureValue"
+                                           Text="1013.2 hPa"
+                                           Foreground="#D9E8FF"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,7,0,0"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="UNIDAD"
+                                           Foreground="#8DAACB"
+                                           FontSize="10"/>
+                                <TextBlock Text="°C"
+                                           Foreground="#36E0F5"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- cuarta colmna para la precion -->
+            <Border Grid.Column="3" Grid.Row="1"
+                    Style="{StaticResource Card}">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="ESTACIÓN / DISPOSITIVO"
+                               FontSize="12"
+                               FontWeight="SemiBold"/>
+
+                    <TextBlock Grid.Row="1"
+                               Text="Dirección del ESP32"
+                               Foreground="#8DAACB"
+                               FontSize="11"
+                               Margin="0,16,0,6"/>
+
+                    <TextBox x:Name="Esp32Url"
+                             Grid.Row="2"
+                             Text="http://192.168.1.50/data"
+                             Background="#07152E"
+                             Foreground="White"
+                             BorderBrush="#31577C"
+                             Padding="9"
+                             Margin="0,0,0,10"/>
+
+                    <StackPanel Grid.Row="3">
+                        <Button Content="Conectar con ESP32"
+                                Style="{StaticResource ActionButton}"
+                                Click="ConnectButton_Click"/>
+
+                        <Button Content="Volver al modo demo"
+                                Style="{StaticResource ActionButton}"
+                                Click="DemoButton_Click"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="4"
+                                VerticalAlignment="Bottom"
+                                Margin="0,12,0,0">
+                        <TextBlock Text="TRANSPORTE"
+                                   Foreground="#8DAACB"
+                                   FontSize="10"/>
+                        <TextBlock Text="Wi-Fi / HTTP"
+                                   Foreground="#36E0F5"
+                                   FontSize="14"
+                                   Margin="0,5,0,12"/>
+
+                        <TextBlock Text="LECTURAS"
+                                   Foreground="#8DAACB"
+                                   FontSize="10"/>
+                        <TextBlock Text="5 variables meteorológicas"
+                                   Foreground="#D9E8FF"
+                                   FontSize="12"
+                                   Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- barra de abajo, configurar con doritos  -->
+        <Border Grid.Row="2"
+                Background="#091B36"
+                CornerRadius="12"
+                Margin="5,8,5,0"
+                Padding="12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="METEO STATION"
+                           Foreground="#36E0F5"
+                           FontWeight="Bold"
+                           FontSize="10"
+                           VerticalAlignment="Center"/>
+
+                <TextBlock Grid.Column="1"
+                           Text="DASHBOARD     SENSORES     HISTORIAL     CONFIGURACIÓN"
+                           Foreground="#9AB6D9"
+                           FontSize="10"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
