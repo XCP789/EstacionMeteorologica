@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using System.Linq;
 using System.Windows.Controls;
 
+using System.Windows.Media.Animation;
 using System.Globalization;
 using MQTTnet;
 using MQTTnet.Client;
@@ -45,6 +46,14 @@ namespace EstacionMeteorologica
         private readonly Random _random = new();
 
         private readonly List<double> _temperatures = new();
+        private readonly List<DateTime> _temperatureTimes = new();
+        private readonly List<bool> _lightHistory = new();
+        private readonly List<DateTime> _lightHistoryTimes = new();
+        private bool? _lastLightState;
+        private DateTime _lightStateSince = DateTime.Now;
+        private int _lightReadings;
+        private int _lightOnReadings;
+        private int _lightChanges;
 
         private bool _readingInProgress;
         private bool _demoMode = true;
@@ -53,7 +62,7 @@ namespace EstacionMeteorologica
         private double _humidity = 62;
         private double _pressure = 1013.2;
         private double _windSpeed = 12;
-        private double _solarRadiation = 450;
+        private double _solarRadiation = 1;
 
 
 
@@ -71,99 +80,125 @@ namespace EstacionMeteorologica
 
         private void UpdateFeelsLike()
         {
-            double t = _temperature;
-            double rh = _humidity;
+            double t = _temperature;   // °C
+            double rh = _humidity;     // %
+            double v = _windSpeed;     // km/h
 
-            // Fuera del rango apropiado, no presentamos
-            // el indice de calor como una estimación fiable
-            if (t < 26.7 || rh < 40)
+            double sensacion;
+            string explicacion;
+
+            if (t <= 10.0 && v > 4.8)
             {
-                FeelsLikeValue.Text = $"{t:F1} °C";
-                FeelsLikeDescription.Text =
-                    "Temperatura ambiente; índice de calor no aplicable";
-                return;
+                // Frío con viento: fórmula de enfriamiento por viento (NWS / Environment Canada)
+                double v016 = Math.Pow(v, 0.16);
+                sensacion = 13.12 + 0.6215 * t - 11.37 * v016 + 0.3965 * t * v016;
+                sensacion = Math.Min(sensacion, t);
+                explicacion = $"Enfriamiento por viento: con {v:F0} km/h el cuerpo pierde calor más rápido.";
             }
-
-            // Formula NOAA: temperatura y humedad en unidades
-           
-            double f = t * 9.0 / 5.0 + 32.0;
-
-            double hi = -42.379
-                + 2.04901523 * f
-                + 10.14333127 * rh
-                - 0.22475541 * f * rh
-                - 0.00683783 * f * f
-                - 0.05481717 * rh * rh
-                + 0.00122874 * f * f * rh
-                + 0.00085282 * f * rh * rh
-                - 0.00000199 * f * f * rh * rh;
-
-            double feelsLikeC = (hi - 32.0) * 5.0 / 9.0;
-
-            FeelsLikeValue.Text = $"{feelsLikeC:F1} °C";
-            FeelsLikeDescription.Text = "Índice de calor estimado";
-        }
-
-
-        private void UpdateSolarBars()
-        {
-            Border[] bars =
+            else if (t >= 26.7)
             {
-        SolarBar1, SolarBar2, SolarBar3, SolarBar4,
-        SolarBar5, SolarBar6, SolarBar7
-    };
-
-            // La escala visual
-            double intensity = Math.Clamp(
-                _solarRadiation / 1000.0, 0.0, 1.0);
-
-            int activeBars = (int)Math.Ceiling(
-                intensity * bars.Length);
-
-            Color color;
-
-            if (intensity < 0.25)
-                color = Color.FromRgb(59, 130, 246);  // Azul
-            else if (intensity < 0.60)
-                color = Color.FromRgb(34, 211, 238);  // Cian
-            else if (intensity < 0.85)
-                color = Color.FromRgb(250, 204, 21);  // Amarillo
+                // Calor: índice de calor de la NOAA (temperatura + humedad)
+                sensacion = CalcularIndiceDeCalor(t, rh);
+                explicacion = $"Índice de calor: combina la temperatura con la humedad ({rh:F0} %).";
+            }
             else
-                color = Color.FromRgb(249, 115, 22);  // Naranja
-
-            for (int i = 0; i < bars.Length; i++)
             {
-                bool active = i < activeBars;
-
-                bars[i].Background = new SolidColorBrush(
-                    active ? color : Color.FromRgb(51, 75, 107));
-
-                bars[i].Width = active ? 18 : 10;
-                bars[i].Opacity = active ? 1.0 : 0.45;
+                // Rango templado: temperatura aparente de Steadman (humedad + viento)
+                double e = rh / 100.0 * 6.105 * Math.Exp(17.27 * t / (237.7 + t));
+                sensacion = t + 0.33 * e - 0.70 * (v / 3.6) - 4.00;
+                explicacion = $"Temperatura aparente: combina la humedad ({rh:F0} %) y el viento ({v:F0} km/h).";
             }
+
+            double diferencia = sensacion - t;
+
+            FeelsLikeValue.Text =
+                $"{sensacion.ToString("F1", CultureInfo.CurrentCulture)} °C";
+
+            FeelsLikeDelta.Text = Math.Abs(diferencia) < 0.5
+                ? "Prácticamente igual a la temperatura real"
+                : $"{(diferencia > 0 ? "+" : "−")}{Math.Abs(diferencia):F1} °C respecto a la temperatura real";
+
+            (string nivel, Color color) = ClasificarSensacion(sensacion);
+            FeelsLikeLevel.Text = nivel;
+            FeelsLikeLevel.Foreground = new SolidColorBrush(color);
+            FeelsLikeDescription.Text = explicacion;
+
+            // Mueve el punto blanco sobre la escala de -10 °C a 50 °C
+            double posicion = Math.Clamp((sensacion + 10.0) / 60.0, 0.0, 1.0);
+            FeelsLikeLeft.Width = new GridLength(posicion, GridUnitType.Star);
+            FeelsLikeRight.Width = new GridLength(1.0 - posicion, GridUnitType.Star);
         }
+
+        // Índice de calor (NWS): primero la fórmula simple y, si pasa de 80 °F,
+        // la regresión de Rothfusz con sus dos ajustes.
+        private static double CalcularIndiceDeCalor(double tC, double rh)
+        {
+            double f = tC * 9.0 / 5.0 + 32.0;
+
+            double hi = 0.5 * (f + 61.0 + (f - 68.0) * 1.2 + rh * 0.094);
+
+            if (hi >= 80.0)
+            {
+                hi = -42.379
+                    + 2.04901523 * f
+                    + 10.14333127 * rh
+                    - 0.22475541 * f * rh
+                    - 0.00683783 * f * f
+                    - 0.05481717 * rh * rh
+                    + 0.00122874 * f * f * rh
+                    + 0.00085282 * f * rh * rh
+                    - 0.00000199 * f * f * rh * rh;
+
+                if (rh < 13 && f >= 80 && f <= 112)
+                    hi -= (13 - rh) / 4.0 * Math.Sqrt((17 - Math.Abs(f - 95)) / 17.0);
+                else if (rh > 85 && f >= 80 && f <= 87)
+                    hi += (rh - 85) / 10.0 * ((87 - f) / 5.0);
+            }
+
+            return (hi - 32.0) * 5.0 / 9.0;
+        }
+
+        private static (string Nivel, Color Color) ClasificarSensacion(double s)
+        {
+            if (s < -10) return ("Frío extremo", Color.FromRgb(96, 165, 250));
+            if (s < 0) return ("Muy frío", Color.FromRgb(96, 165, 250));
+            if (s < 10) return ("Frío", Color.FromRgb(34, 211, 238));
+            if (s < 18) return ("Fresco", Color.FromRgb(45, 212, 191));
+            if (s < 27) return ("Confortable", Color.FromRgb(52, 211, 153));
+            if (s < 32) return ("Calor: precaución", Color.FromRgb(250, 204, 21));
+            if (s < 41) return ("Calor: precaución extrema", Color.FromRgb(251, 146, 60));
+            if (s < 54) return ("Calor: peligro", Color.FromRgb(239, 68, 68));
+            return ("Calor: peligro extremo", Color.FromRgb(185, 28, 28));
+        }
+
+
+
 
         private void UpdateWeatherIcon()
         {
-            int hour = DateTime.Now.Hour;
+            bool deDia = EsHorarioDiurno();
+            bool hayLuz = _solarRadiation >= 0.5;
 
-            if (hour < 6 || hour >= 20)
-                WeatherIcon.Text = "🌙";
-            else if (_solarRadiation >= 500)
+            if (deDia && hayLuz)
+            {
                 WeatherIcon.Text = "☀️";
-            else if (_solarRadiation >= 100)
-                WeatherIcon.Text = "🌤️";
-            else
+                TodayCondition.Text = "Día con luz solar";
+            }
+            else if (deDia)
+            {
                 WeatherIcon.Text = "☁️";
-
-            TodayCondition.Text =
-                hour < 6 || hour >= 20
-                    ? "Horario nocturno"
-                    : _solarRadiation >= 500
-                        ? "Radiación solar elevada"
-                        : _solarRadiation >= 100
-                            ? "Radiación solar moderada"
-                            : "Radiación solar baja";
+                TodayCondition.Text = "Día nublado o con sombra";
+            }
+            else if (hayLuz)
+            {
+                WeatherIcon.Text = "💡";
+                TodayCondition.Text = "Noche con luz artificial";
+            }
+            else
+            {
+                WeatherIcon.Text = "🌙";
+                TodayCondition.Text = "Horario nocturno";
+            }
 
             TodayConnection.Text = _demoMode
                 ? "Modo demostración"
@@ -265,16 +300,203 @@ namespace EstacionMeteorologica
             WindValue.Text =
                 $"{_windSpeed.ToString("F1", CultureInfo.CurrentCulture)} km/h";
 
-            SolarValue.Text =
-                $"{_solarRadiation.ToString("F0", CultureInfo.CurrentCulture)} W/m²";
-
             LastUpdate.Text = DateTime.Now.ToString("HH:mm:ss");
 
             RenderChart();
-            UpdateSolarBars();
+            UpdateLightCard();
+            UpdateHumidityArc();
+            UpdateWindArc();
+            UpdateWeatherIcon();
             UpdateFeelsLike();
         }
+        private static bool EsHorarioDiurno() =>
+    DateTime.Now.Hour >= 6 && DateTime.Now.Hour < 20;
 
+        // Tarjeta de luz: el sensor manda 1 (hay luz) o 0 (sin luz)
+        private void UpdateLightCard()
+        {
+            bool hayLuz = _solarRadiation >= 0.5;
+            bool deDia = EsHorarioDiurno();
+            DateTime ahora = DateTime.Now;
+
+            // Historial de las últimas 30 lecturas
+            _lightHistory.Add(hayLuz);
+            _lightHistoryTimes.Add(ahora);
+            if (_lightHistory.Count > 30)
+            {
+                _lightHistory.RemoveAt(0);
+                _lightHistoryTimes.RemoveAt(0);
+            }
+
+            _lightReadings++;
+            if (hayLuz)
+                _lightOnReadings++;
+
+            // Solo cuando cambia el estado se reinicia el contador y la animación
+            if (_lastLightState != hayLuz)
+            {
+                if (_lastLightState.HasValue)
+                    _lightChanges++;
+
+                _lastLightState = hayLuz;
+                _lightStateSince = ahora;
+                AnimarIconoLuz(hayLuz);
+            }
+
+            LightBadge.Text = deDia ? "DE DÍA" : "DE NOCHE";
+
+            if (hayLuz)
+            {
+                LightStateText.Text = "HAY LUZ";
+                LightStateText.Foreground = new SolidColorBrush(Color.FromRgb(255, 209, 102));
+                LightStateDetail.Text = deDia
+                    ? "El sensor está recibiendo luz del día"
+                    : "Hay luz aunque es de noche (posible luz artificial)";
+            }
+            else
+            {
+                LightStateText.Text = "SIN LUZ";
+                LightStateText.Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253));
+                LightStateDetail.Text = deDia
+                    ? "Está nublado o el sensor quedó a la sombra"
+                    : "Oscuridad, horario nocturno";
+            }
+
+            LightSinceText.Text =
+                $"Desde las {_lightStateSince:HH:mm} · {FormatearDuracion(ahora - _lightStateSince)}";
+
+            // Línea de tiempo: amarillo = luz, azul = sin luz, tenue = sin dato aún
+            var luzBrush = new SolidColorBrush(Color.FromRgb(255, 200, 87));
+            var oscuroBrush = new SolidColorBrush(Color.FromRgb(37, 70, 111));
+            var vacioBrush = new SolidColorBrush(Color.FromRgb(18, 40, 72));
+
+            LightTimeline.Children.Clear();
+            int vacios = 30 - _lightHistory.Count;
+
+            for (int i = 0; i < 30; i++)
+            {
+                Brush fondo = i < vacios
+                    ? vacioBrush
+                    : (_lightHistory[i - vacios] ? luzBrush : oscuroBrush);
+
+                LightTimeline.Children.Add(new Border
+                {
+                    Background = fondo,
+                    CornerRadius = new CornerRadius(2),
+                    Margin = new Thickness(1, 0, 1, 0)
+                });
+            }
+
+            LightTimelineStart.Text = _lightHistoryTimes[0].ToString("HH:mm:ss");
+
+            // Resumen desde que se abrió la app
+            LightPercent.Text = $"{100.0 * _lightOnReadings / _lightReadings:F0} %";
+            LightChanges.Text = _lightChanges.ToString();
+            LightCount.Text = _lightReadings.ToString();
+        }
+
+        private static string FormatearDuracion(TimeSpan d)
+        {
+            if (d.TotalMinutes < 1)
+                return "hace menos de 1 min";
+            if (d.TotalHours < 1)
+                return $"hace {(int)d.TotalMinutes} min";
+            return $"hace {(int)d.TotalHours} h {d.Minutes} min";
+        }
+
+        // Cambia entre sol y luna con un fundido; el sol gira y su halo "respira"
+        private void AnimarIconoLuz(bool hayLuz)
+        {
+            var fundido = TimeSpan.FromMilliseconds(600);
+
+            SunGroup.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(hayLuz ? 1 : 0, fundido));
+            MoonGroup.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(hayLuz ? 0 : 1, fundido));
+
+            if (hayLuz)
+            {
+                SunRaysRotation.BeginAnimation(RotateTransform.AngleProperty,
+                    new DoubleAnimation(0, 360, TimeSpan.FromSeconds(30))
+                    {
+                        RepeatBehavior = RepeatBehavior.Forever
+                    });
+
+                SunGlow.BeginAnimation(OpacityProperty,
+                    new DoubleAnimation(0.5, 1, TimeSpan.FromSeconds(1.8))
+                    {
+                        AutoReverse = true,
+                        RepeatBehavior = RepeatBehavior.Forever
+                    });
+            }
+            else
+            {
+                SunRaysRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+                SunGlow.BeginAnimation(OpacityProperty, null);
+            }
+        }
+
+        // Dibuja un arco que empieza arriba y cubre "porcentaje" (0 a 1) del círculo
+        private static void AplicarArco(Ellipse arco, double porcentaje, double diametroPorDefecto)
+        {
+            porcentaje = Math.Clamp(porcentaje, 0.0, 1.0);
+
+            if (porcentaje < 0.01)
+            {
+                arco.Visibility = Visibility.Hidden;
+                return;
+            }
+
+            arco.Visibility = Visibility.Visible;
+
+            double grosor = arco.StrokeThickness;
+            double ancho = arco.ActualWidth > 0 ? arco.ActualWidth : diametroPorDefecto;
+
+            // StrokeDashArray se mide en "grosores de línea", no en píxeles
+            double circunferencia = Math.PI * (ancho - grosor) / grosor;
+
+            // Se resta 1 porque las puntas redondas agregan medio grosor de cada lado
+            double largo = Math.Max(0.01, circunferencia * porcentaje - 1);
+
+            arco.StrokeDashArray = new DoubleCollection { largo, circunferencia };
+        }
+
+        private void UpdateHumidityArc()
+        {
+            AplicarArco(HumidityArc, _humidity / 100.0, 135);
+
+            (string texto, Color color) = _humidity switch
+            {
+                < 30 => ("Ambiente seco", Color.FromRgb(251, 146, 60)),
+                < 60 => ("Humedad confortable", Color.FromRgb(34, 211, 238)),
+                < 80 => ("Ambiente húmedo", Color.FromRgb(59, 130, 246)),
+                _ => ("Muy húmedo", Color.FromRgb(139, 92, 246))
+            };
+
+            HumidityArc.Stroke = new SolidColorBrush(color);
+            HumidityLevel.Text = texto;
+        }
+
+        private void UpdateWindArc()
+        {
+            const double maxKmh = 60.0;
+            AplicarArco(WindArc, _windSpeed / maxKmh, 180);
+            WindDescription.Text = DescribirViento(_windSpeed);
+        }
+
+        private static string DescribirViento(double kmh) => kmh switch
+        {
+            < 1 => "Calma · Beaufort 0",
+            < 6 => "Ventolina · Beaufort 1",
+            < 12 => "Brisa muy débil · Beaufort 2",
+            < 20 => "Brisa débil · Beaufort 3",
+            < 29 => "Brisa moderada · Beaufort 4",
+            < 39 => "Brisa fresca · Beaufort 5",
+            < 50 => "Brisa fuerte · Beaufort 6",
+            < 62 => "Viento fuerte · Beaufort 7",
+            < 75 => "Temporal · Beaufort 8",
+            _ => "Temporal fuerte · Beaufort 9+"
+        };
         // simula lecturas
         private void DemoTimer_Tick(object? sender, EventArgs e)
         {
@@ -294,9 +516,8 @@ namespace EstacionMeteorologica
                 _windSpeed + (_random.NextDouble() - 0.5) * 3,
                 0, 100);
 
-            _solarRadiation = Math.Clamp(
-                _solarRadiation + (_random.NextDouble() - 0.5) * 60,
-                0, 1200);
+            if (_random.NextDouble() < 0.12)
+                _solarRadiation = _solarRadiation >= 0.5 ? 0 : 1;
 
             UpdateDisplay();
             AddTemperaturePoint(_temperature);
@@ -420,9 +641,13 @@ namespace EstacionMeteorologica
         private void AddTemperaturePoint(double value)
         {
             _temperatures.Add(value);
+            _temperatureTimes.Add(DateTime.Now);
 
             if (_temperatures.Count > 30)
+            {
                 _temperatures.RemoveAt(0);
+                _temperatureTimes.RemoveAt(0);
+            }
 
             RenderChart();
         }
@@ -433,26 +658,50 @@ namespace EstacionMeteorologica
             if (TemperatureChart is null)
                 return;
 
+            // Encabezado: actual, mínima y máxima
+            if (_temperatures.Count > 0)
+            {
+                ChartCurrent.Text = $"{_temperatures[^1]:F1} °C";
+                ChartMin.Text = $"{_temperatures.Min():F1} °C";
+                ChartMax.Text = $"{_temperatures.Max():F1} °C";
+            }
+
             double width = TemperatureChart.ActualWidth;
             double height = TemperatureChart.ActualHeight;
 
-            if (width < 20 || height < 20)
+            if (width < 120 || height < 60)
                 return;
 
             TemperatureChart.Children.Clear();
 
-            const double left = 8;
-            const double right = 8;
-            const double top = 8;
-            const double bottom = 8;
+            const double left = 44;    // espacio para los grados
+            const double right = 10;
+            const double top = 10;
+            const double bottom = 22;  // espacio para las horas
 
             double chartWidth = width - left - right;
             double chartHeight = height - top - bottom;
 
-           
-            for (int i = 0; i < 5; i++)
+            var gridBrush = new SolidColorBrush(Color.FromRgb(36, 58, 90));
+            var labelBrush = new SolidColorBrush(Color.FromRgb(141, 170, 203));
+            var lineColor = Color.FromRgb(56, 189, 248);
+
+            // Escala vertical en números enteros (4 divisiones iguales)
+            double min = 0, max = 40;
+            if (_temperatures.Count > 0)
+            {
+                min = Math.Floor(_temperatures.Min() - 0.5);
+                max = Math.Ceiling(_temperatures.Max() + 0.5);
+            }
+            double range = Math.Max(4, Math.Ceiling((max - min) / 4.0) * 4);
+            min -= Math.Floor((range - (max - min)) / 2.0);
+            max = min + range;
+
+            // Líneas horizontales con su valor en °C
+            for (int i = 0; i <= 4; i++)
             {
                 double y = top + chartHeight * i / 4.0;
+                double value = max - range * i / 4.0;
 
                 var gridLine = new Line
                 {
@@ -460,70 +709,163 @@ namespace EstacionMeteorologica
                     X2 = width - right,
                     Y1 = y,
                     Y2 = y,
-                    Stroke = new SolidColorBrush(
-                        Color.FromRgb(45, 60, 80)),
+                    Stroke = gridBrush,
                     StrokeThickness = 1
                 };
-
+                if (i < 4)
+                    gridLine.StrokeDashArray = new DoubleCollection { 3, 3 };
                 TemperatureChart.Children.Add(gridLine);
+
+                var label = new TextBlock
+                {
+                    Text = $"{value:F0}°",
+                    Foreground = labelBrush,
+                    FontSize = 10,
+                    Width = left - 8,
+                    TextAlignment = TextAlignment.Right
+                };
+                Canvas.SetLeft(label, 0);
+                Canvas.SetTop(label, y - 7);
+                TemperatureChart.Children.Add(label);
             }
 
-            if (_temperatures.Count < 2)
+            int count = _temperatures.Count;
+
+            if (count < 2)
+            {
+                var waiting = new TextBlock
+                {
+                    Text = "Esperando más lecturas...",
+                    Foreground = labelBrush,
+                    FontSize = 11
+                };
+                Canvas.SetLeft(waiting, left + 10);
+                Canvas.SetTop(waiting, top + chartHeight / 2 - 8);
+                TemperatureChart.Children.Add(waiting);
                 return;
-
-            double min = _temperatures.Min();
-            double max = _temperatures.Max();
-
-            if (Math.Abs(max - min) < 0.1)
-            {
-                min -= 1;
-                max += 1;
-            }
-            else
-            {
-                double padding = (max - min) * 0.15;
-                min -= padding;
-                max += padding;
             }
 
-            var line = new Polyline
+            // Coordenadas de cada lectura
+            var points = new PointCollection();
+            for (int i = 0; i < count; i++)
             {
-                Stroke = new SolidColorBrush(
-                    Color.FromRgb(56, 189, 248)),
+                double x = left + chartWidth * i / (count - 1.0);
+                double y = top + chartHeight * (max - _temperatures[i]) / range;
+                points.Add(new Point(x, y));
+            }
+
+            // Relleno degradado bajo la línea
+            var area = new Polygon
+            {
+                Fill = new LinearGradientBrush(
+                    Color.FromArgb(90, lineColor.R, lineColor.G, lineColor.B),
+                    Color.FromArgb(0, lineColor.R, lineColor.G, lineColor.B),
+                    90)
+            };
+            foreach (Point p in points)
+                area.Points.Add(p);
+            area.Points.Add(new Point(points[^1].X, top + chartHeight));
+            area.Points.Add(new Point(points[0].X, top + chartHeight));
+            TemperatureChart.Children.Add(area);
+
+            // Línea de temperatura
+            TemperatureChart.Children.Add(new Polyline
+            {
+                Points = points,
+                Stroke = new SolidColorBrush(lineColor),
                 StrokeThickness = 2.5,
                 StrokeLineJoin = PenLineJoin.Round
-            };
+            });
 
-            for (int i = 0; i < _temperatures.Count; i++)
+            // Un punto pequeño por lectura
+            foreach (Point p in points)
             {
-                double x = left
-                    + chartWidth * i / (_temperatures.Count - 1.0);
-
-                double y = top + chartHeight
-                    * (max - _temperatures[i]) / (max - min);
-
-                line.Points.Add(new Point(x, y));
+                var dot = new Ellipse
+                {
+                    Width = 4,
+                    Height = 4,
+                    Fill = new SolidColorBrush(lineColor)
+                };
+                Canvas.SetLeft(dot, p.X - 2);
+                Canvas.SetTop(dot, p.Y - 2);
+                TemperatureChart.Children.Add(dot);
             }
 
-            TemperatureChart.Children.Add(line);
+            // Horas: primera, intermedia y última lectura
+            int[] indices = count >= 3
+                ? new[] { 0, count / 2, count - 1 }
+                : new[] { 0, count - 1 };
 
-            // punto luminoso en la lectura más reciente
-            Point last = line.Points[^1];
+            foreach (int i in indices)
+            {
+                var timeLabel = new TextBlock
+                {
+                    Text = _temperatureTimes[i].ToString("HH:mm:ss"),
+                    Foreground = labelBrush,
+                    FontSize = 10,
+                    Width = 60
+                };
+
+                double x = points[i].X;
+                if (i == 0)
+                {
+                    timeLabel.TextAlignment = TextAlignment.Left;
+                    Canvas.SetLeft(timeLabel, x);
+                }
+                else if (i == count - 1)
+                {
+                    timeLabel.TextAlignment = TextAlignment.Right;
+                    Canvas.SetLeft(timeLabel, x - 60);
+                }
+                else
+                {
+                    timeLabel.TextAlignment = TextAlignment.Center;
+                    Canvas.SetLeft(timeLabel, x - 30);
+                }
+
+                Canvas.SetTop(timeLabel, top + chartHeight + 5);
+                TemperatureChart.Children.Add(timeLabel);
+            }
+
+            // Marcador y valor de la lectura más reciente
+            Point last = points[^1];
 
             var marker = new Ellipse
             {
-                Width = 8,
-                Height = 8,
+                Width = 10,
+                Height = 10,
                 Fill = Brushes.White,
-                Stroke = new SolidColorBrush(
-                    Color.FromRgb(56, 189, 248)),
+                Stroke = new SolidColorBrush(lineColor),
                 StrokeThickness = 2
             };
-
-            Canvas.SetLeft(marker, last.X - 4);
-            Canvas.SetTop(marker, last.Y - 4);
-
+            Canvas.SetLeft(marker, last.X - 5);
+            Canvas.SetTop(marker, last.Y - 5);
             TemperatureChart.Children.Add(marker);
+
+            var valueTag = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(14, 39, 80)),
+                BorderBrush = new SolidColorBrush(lineColor),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Child = new TextBlock
+                {
+                    Text = $"{_temperatures[^1]:F1} °C",
+                    Foreground = Brushes.White,
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold
+                }
+            };
+            valueTag.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
+            double tagX = Math.Max(left, Math.Min(last.X - valueTag.DesiredSize.Width - 8,
+                                                  width - valueTag.DesiredSize.Width));
+            double tagY = Math.Max(0, last.Y - valueTag.DesiredSize.Height - 6);
+
+            Canvas.SetLeft(valueTag, tagX);
+            Canvas.SetTop(valueTag, tagY);
+            TemperatureChart.Children.Add(valueTag);
         }
 
         private void TemperatureChart_SizeChanged(
