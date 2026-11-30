@@ -7,43 +7,66 @@
 #include <Adafruit_BMP280.h>
 
 // --- CONFIGURACIÓN DE RED Y MQTT ---
-const char* ssid = "TU WIFI";       
-const char* password = "CONTRASEÑA WF"; 
-const char* mqtt_server = "broker.hivemq.com";
+const char* ssid = "IZZI-A1B4";
+const char* password = "50A5DC35A1B4";
+const char* mqtt_server = "broker.hivemq.com";  // debe ser el MISMO broker que usa la app de escritorio
 
 WiFiClient espClient;
 PubSubClient client(espClient);
 
 // --- CONFIGURACIÓN DE SENSORES ---
 // 1. DHT11
-#define DHTPIN 4      // Cable de señal al pin 4
+#define DHTPIN 4
 #define DHTTYPE DHT11
 DHT dht(DHTPIN, DHTTYPE);
 
-// 2. BMP280 
-#define I2C_SDA 15    // Cable SDA al pin 15
-#define I2C_SCL 16    // Cable SCL al pin 16
+// 2. BMP280
+#define I2C_SDA 15
+#define I2C_SCL 16
 Adafruit_BMP280 bmp;
+bool bmpOk = false;
 
-// 3. LDR (Fotorresistencia única - Sensor Digital)
-#define LDR_PIN 5     // Cable DO al pin 5
+// 3. LDR digital (0 = noche, 1 = día)
+#define LDR_PIN 5
+
+// 4. Anemómetro de salida analógica (voltaje proporcional a la velocidad)
+#define ANEMOMETRO_PIN 6      // GPIO 6 = ADC1, funciona con el WiFi activo
+#define DIVISOR 2.0           // divisor con dos resistencias iguales: 3.8 V -> 1.9 V en el pin
+#define V_SENSOR_MAX 3.8      // voltaje del sensor a su velocidad máxima
+#define VEL_MAX_MS 30.0       // ASUMIDO: velocidad máxima del sensor en m/s. REVISA la ficha del producto
+#define V_MINIMO 0.05         // por debajo de este voltaje se reporta viento 0
+
+// Lee el voltaje del sensor (promedio de 32 muestras para reducir ruido) y lo pasa a km/h
+float leerVientoKmh() {
+  uint32_t suma = 0;
+  for (int i = 0; i < 32; i++) {
+    suma += analogReadMilliVolts(ANEMOMETRO_PIN);
+    delayMicroseconds(300);
+  }
+  float vSensor = (suma / 32.0) / 1000.0 * DIVISOR;   // voltaje real del sensor, en volts
+  if (vSensor < V_MINIMO) return 0;
+  float ms = (vSensor / V_SENSOR_MAX) * VEL_MAX_MS;   // m/s
+  return ms * 3.6;                                    // km/h
+}
+
+// --- Últimos valores válidos y temporizadores ---
+float temperatura = 0, humedad = 0, presion = 0, viento = 0;
+bool dhtListo = false;
+unsigned long tViento = 0, tDht = 0, tWifi = 0, tMqtt = 0;
 
 void setup() {
   Serial.begin(115200);
 
-  // Iniciar Sensores
   dht.begin();
-  
-  // Configurar el pin del LDR como entrada digital
   pinMode(LDR_PIN, INPUT);
 
-  // Le decimos al ESP32 por cuáles pines hablará con el BMP280
-  Wire.begin(I2C_SDA, I2C_SCL); 
-  if (!bmp.begin(0x77)) { // 0x76 o 0x77 son las direcciones comunes del BMP280
-    Serial.println("No se encontró el sensor BMP280.");
-  }
+  pinMode(ANEMOMETRO_PIN, INPUT);                   // sin pull-up: es una entrada analógica
+  analogSetPinAttenuation(ANEMOMETRO_PIN, ADC_11db);
 
-  // Conectar a WiFi
+  Wire.begin(I2C_SDA, I2C_SCL);
+  bmpOk = bmp.begin(0x77) || bmp.begin(0x76);
+  if (!bmpOk) Serial.println("No se encontró el sensor BMP280.");
+
   Serial.print("Conectando a WiFi...");
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
@@ -52,67 +75,83 @@ void setup() {
   }
   Serial.println("\nWiFi Conectado!");
 
-  // Configurar MQTT
   client.setServer(mqtt_server, 1883);
+  tViento = millis();
 }
 
-void reconnect() {
-  while (!client.connected()) {
+// Reconexión sin bloquear el programa
+void mantenerConexion() {
+  if (WiFi.status() != WL_CONNECTED) {
+    if (millis() - tWifi > 10000) {
+      tWifi = millis();
+      Serial.println("WiFi caído, reintentando...");
+      WiFi.disconnect();
+      WiFi.begin(ssid, password);
+    }
+    return;
+  }
+
+  if (!client.connected() && millis() - tMqtt > 5000) {
+    tMqtt = millis();
     Serial.print("Conectando a MQTT...");
-    // Intentar conectar con un ID aleatorio
-    String clientId = "ESP32Client-" + String(random(0, 1000));
+    String clientId = "ESP32Client-" + String((uint32_t)ESP.getEfuseMac(), HEX);
     if (client.connect(clientId.c_str())) {
       Serial.println("Conectado!");
     } else {
       Serial.print("Fallo, rc=");
-      Serial.print(client.state());
-      delay(5000);
+      Serial.println(client.state());
     }
   }
 }
 
 void loop() {
-  if (!client.connected()) {
-    reconnect();
-  }
+  mantenerConexion();
   client.loop();
 
-  // 1. Leer Sensores
-  float t = dht.readTemperature();
-  float h = dht.readHumidity();
-  float p = bmp.readPressure() / 100.0F; // Convertir de Pa a hPa
-  
-  // Leer el único LDR (Dará 0 para noche, 1 para día)
-  int estadoLuz = digitalRead(LDR_PIN);
-  float radiacion = (float)estadoLuz; 
+  unsigned long ahora = millis();
 
-  // Viento (Simulado por ahora, ya que no tienes anemómetro conectado)
-  float viento = 15.0;
+  // DHT11 y BMP280 cada 2 s (el DHT11 no tolera lecturas más rápidas)
+  if (ahora - tDht >= 2000) {
+    tDht = ahora;
 
-  // Validar que el DHT no de error (NaN)
-  if (isnan(t) || isnan(h)) {
-    Serial.println("Error leyendo el DHT11");
-    delay(2000);
-    return;
+    float t = dht.readTemperature();
+    float h = dht.readHumidity();
+    if (!isnan(t) && !isnan(h)) {
+      temperatura = t;
+      humedad = h;
+      dhtListo = true;
+    } else {
+      Serial.println("Error leyendo el DHT11 (se conserva el último valor)");
+    }
+
+    if (bmpOk) {
+      float p = bmp.readPressure() / 100.0F;  // Pa a hPa
+      if (p > 0) presion = p;
+    }
   }
 
-  // 2. Crear el JSON
-  StaticJsonDocument<200> doc;
-  doc["temperature"] = t;
-  doc["humidity"] = h;
-  doc["pressure"] = p;
-  doc["windSpeed"] = viento;
-  doc["solarRadiation"] = radiacion;
+  // Viento, luz y publicación cada 1 s
+  if (ahora - tViento >= 1000) {
+    tViento = ahora;
 
-  char jsonBuffer[512];
-  serializeJson(doc, jsonBuffer);
+    viento = leerVientoKmh();
+    float radiacion = (float)digitalRead(LDR_PIN);
 
-  // 3. Enviar por MQTT y mostrar en consola
-  Serial.print("Enviando datos: ");
-  Serial.println(jsonBuffer);
-  
-  client.publish("estacion/clima/datos", jsonBuffer);
+    if (!dhtListo) return;  // aún no hay primera lectura válida del DHT11
 
-  // Esperar 5 segundos antes de mandar el siguiente dato
-  delay(5000);
+    StaticJsonDocument<200> doc;
+    doc["temperature"] = temperatura;
+    doc["humidity"] = humedad;
+    doc["pressure"] = presion;
+    doc["windSpeed"] = viento;
+    doc["solarRadiation"] = radiacion;
+
+    char jsonBuffer[200];
+    serializeJson(doc, jsonBuffer);
+
+    Serial.print("Enviando datos: ");
+    Serial.println(jsonBuffer);
+
+    if (client.connected()) client.publish("estacion/clima/datos", jsonBuffer);
+  }
 }
